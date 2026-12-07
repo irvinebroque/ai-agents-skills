@@ -50,9 +50,12 @@ python -m http.server 8000     # then open http://localhost:8000
 
 ## To deploy
 
-Any static host. Drag-and-drop the output folder onto Vercel / Netlify / Cloudflare Pages.
+Any static host. Deploy the output folder directly to [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/) (static assets), or drag-and-drop onto Vercel / Netlify / Cloudflare Pages.
 
 ```bash
+# Cloudflare Workers (no config file needed for static folders)
+npx cf deploy ./landing-<videoname>
+
 # Vercel CLI example
 npx vercel --prod ./landing-<videoname>
 ```

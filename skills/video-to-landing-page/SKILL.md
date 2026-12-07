@@ -39,7 +39,7 @@ Final path: `~/Documents/yuv-projects/landings/<slug>/`. Tell the user where the
    - For Hebrew content: set `<html lang="he" dir="rtl">` and swap fonts to Rubik/Assistant (see `references/design-notes.md`).
 6. **Optimise frames** — the build script already scales to 1920px max-width. If the page total weight is > 12 MB, drop quality to 75 or reduce frame count.
 7. **Preview** — `python -m http.server` inside the output directory and open `http://localhost:8000`. Scroll feels buttery on a decent machine.
-8. **Deploy** — drop the folder on Vercel/Netlify/Cloudflare Pages. No build step needed.
+8. **Deploy** — deploy the folder directly to [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/) (`cf deploy <output-dir>`), or drop it on Vercel / Netlify / Cloudflare Pages. No build step needed.
 
 ## The scroll mechanic
 

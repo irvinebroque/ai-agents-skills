@@ -245,7 +245,7 @@ python skills/video-to-landing-page/references/extract-frames.py demo.mp4 ./land
 ```
 
 Then customise `__HEADLINE__`, `__TAGLINE__`, `__CTA_TEXT__` in the generated `index.html`
-and drop the folder on Vercel / Netlify / Cloudflare Pages.
+and deploy the folder to Cloudflare Workers (`cf deploy ./landing-demo`), Vercel, Netlify, or Cloudflare Pages.
 
 ---
 
@@ -561,7 +561,7 @@ Agent Skills work with these AI coding agents:
 | **[langchain](skills/langchain/SKILL.md)** | LangChain/LangGraph pipelines and agent workflows | `LangChain`, `LangGraph`, `RAG`, `LCEL` |
 | **[vercel](skills/vercel/SKILL.md)** | Vercel deployment, serverless, and edge functions | `Vercel`, `serverless`, `edge function` |
 | **[railway](skills/railway/SKILL.md)** | Railway platform deployment and configuration | `Railway`, `deploy container` |
-| **[cloudflare](skills/cloudflare/SKILL.md)** | Cloudflare Workers, Pages, D1, R2, KV & AI | `Cloudflare`, `Workers`, `D1`, `R2`, `edge computing` |
+| **[cloudflare](skills/cloudflare/SKILL.md)** | Cloudflare Workers (Static Assets, `cf` CLI), Pages, D1, R2, KV & AI | `Cloudflare`, `Workers`, `cf`, `D1`, `R2`, `edge computing` |
 | **[figma](skills/figma/SKILL.md)** | Figma API, component code generation & design tokens | `Figma API`, `design tokens`, `Figma to code` |
 | **[fal-ai](skills/fal-ai/SKILL.md)** | Serverless AI image/video generation with fal.ai | `fal.ai`, `Flux`, `SDXL`, `AI image generation` |
 | **[mongodb](skills/mongodb/SKILL.md)** | MongoDB & Mongoose queries, aggregation pipelines | `MongoDB`, `Mongoose`, `aggregation`, `NoSQL` |
