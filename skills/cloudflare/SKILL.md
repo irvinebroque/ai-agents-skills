@@ -1,112 +1,179 @@
 ---
 name: cloudflare
-description: Build and deploy on Cloudflare's edge platform. Use when creating Workers, Pages, D1 databases, R2 storage, AI inference, or KV storage. Triggers on Cloudflare, Workers, Cloudflare Pages, D1, R2, KV, Cloudflare AI, Durable Objects, edge computing.
+description: Build and deploy on Cloudflare's edge platform. Use when creating Workers, static sites or full-stack web apps with Workers Static Assets, D1 databases, R2 storage, AI inference, KV storage, or maintaining Cloudflare Pages projects. Triggers on Cloudflare, Workers, cf CLI, Workers Static Assets, Cloudflare Pages, D1, R2, KV, Cloudflare AI, Durable Objects, edge computing.
 ---
 
 # Cloudflare Platform
 
-Build globally distributed applications on Cloudflare's edge network.
+Build globally distributed applications, static sites, and APIs on Cloudflare's edge network with [Cloudflare Workers](https://developers.cloudflare.com/workers/) and the [`cf` CLI](https://developers.cloudflare.com/cf/).
 
 ## Quick Start
 
+Start new projects and existing apps with the `cf` CLI (requires Node.js 22.18+; Bun is not supported):
+
 ```bash
-# Install Wrangler CLI
-npm install -g wrangler
+# Install the cf CLI globally (also installs the `cloudflare` alias)
+npm install --global cf
 
-# Login
-wrangler login
+# Sign in (for unattended agents / CI, set CLOUDFLARE_API_TOKEN instead)
+cf auth login
 
-# Create new Worker
-wrangler init my-worker
-
-# Deploy
-wrangler deploy
+# Create a new Worker project
+cf init my-worker
+cd my-worker
+cf dev       # Local dev server (with Local Explorer at /cdn-cgi/local/explorer)
+cf deploy    # Build and deploy to Cloudflare
 ```
+
+### Existing Projects (Automatic Configuration)
+
+In an existing app without a Cloudflare config file, run `cf init .` (or `cf deploy` directly) to automatically detect your framework or built static output directory, install dependencies, and generate [`cloudflare.config.ts`](https://developers.cloudflare.com/cf/projects/cloudflare-config/):
+
+```bash
+# Auto-configure an existing project (Vite, Astro, SvelteKit, React Router, etc.)
+cf init .
+cf dev
+cf deploy
+
+# Or deploy any pre-built static output directory directly (no config file needed)
+cf deploy ./dist
+```
+
+Connect a Git repository with [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) for automatic builds and preview deployments on push (Workers Builds also auto-configures repos without a config file).
+
+### Agent & CLI Guidelines
+
+- **Discover commands instead of guessing**: run `cf cli search "<task>"` (local, returns JSON), inspect API payloads with `cf schema <command>`, check flags with `cf <command> --help`, and preview changes with `--dry-run`. Search docs via `cf docs search "<question>"`.
+- **Existing Wrangler projects**: if a repository already has `wrangler.jsonc`, `wrangler.json`, or `wrangler.toml` (and no `cloudflare.config.ts`), keep using Wrangler for `dev`/`build`/`deploy`, or migrate first with `cf migrate --dry-run` and `cf migrate`. Do not run `cf init .` or `cf deploy` directly in an unmigrated Wrangler project.
 
 ## Workers
 
 ### Basic Worker
+
 ```typescript
 // src/index.ts
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
-    
+
     if (url.pathname === '/api/hello') {
       return Response.json({ message: 'Hello from the edge!' });
     }
-    
+
     return new Response('Not Found', { status: 404 });
   },
-};
+} satisfies ExportedHandler<Env>;
 ```
 
-### wrangler.toml Configuration
-```toml
-name = "my-worker"
-main = "src/index.ts"
-compatibility_date = "2024-01-01"
+### `cloudflare.config.ts` Configuration
 
-[vars]
-ENVIRONMENT = "production"
+`cf init` and `cf init .` generate `cloudflare.config.ts` for you. Customize it with typed builders from `cf/config` (requires `"type": "module"` in `package.json` and `npm install --save-dev cf`):
 
-# KV Namespace
-[[kv_namespaces]]
-binding = "MY_KV"
-id = "abc123"
+```typescript
+// cloudflare.config.ts
+import { bindings, defineConfig, exports, triggers } from 'cf/config';
+import * as entrypoint from './src/index.ts' with { type: 'cf-worker' };
 
-# D1 Database
-[[d1_databases]]
-binding = "DB"
-database_name = "my-database"
-database_id = "def456"
+export default defineConfig({
+  worker: {
+    name: 'my-worker',
+    entrypoint,
+    compatibilityDate: '2026-11-27',
+    observability: { enabled: true },
+    env: {
+      // Inline text / JSON values and secrets
+      ENVIRONMENT: bindings.text('production'),
+      API_KEY: bindings.secret(),
 
-# R2 Bucket
-[[r2_buckets]]
-binding = "BUCKET"
-bucket_name = "my-bucket"
+      // KV Namespace
+      MY_KV: bindings.kv({ id: 'abc123' }),
 
-# AI
-[ai]
-binding = "AI"
+      // D1 Database
+      DB: bindings.d1({ name: 'my-database', id: 'def456' }),
 
-# Durable Objects
-[[durable_objects.bindings]]
-name = "COUNTER"
-class_name = "Counter"
+      // R2 Bucket
+      BUCKET: bindings.r2({ name: 'my-bucket' }),
 
-[[migrations]]
-tag = "v1"
-new_classes = ["Counter"]
+      // Workers AI
+      AI: bindings.ai(),
+
+      // Durable Object binding
+      COUNTER: bindings.durableObject({
+        worker: 'my-worker',
+        exportName: 'Counter',
+      }),
+    },
+    exports: {
+      // SQLite-backed Durable Object (replaces legacy [[migrations]])
+      Counter: exports.durableObject({ storage: 'sqlite' }),
+    },
+    triggers: [
+      triggers.scheduled({ schedule: '0 0 * * *' }),
+    ],
+  },
+});
 ```
+
+TypeScript `Env` types are inferred from `cloudflare.config.ts` and written to `.cloudflare/types/index.d.ts` automatically during `cf dev` / `cf build` (or on demand with `cf workers types`). Include `".cloudflare/types"` in `tsconfig.json`'s `include` array so TypeScript picks up dot-prefixed generated types.
 
 ### Request Routing
+
 ```typescript
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const { pathname } = url;
-    
+
     // Router pattern
     const routes: Record<string, () => Promise<Response>> = {
       '/api/users': () => handleUsers(request, env),
       '/api/posts': () => handlePosts(request, env),
     };
-    
+
     const handler = routes[pathname];
     if (handler) {
       return handler();
     }
-    
+
     // Wildcard matching
     if (pathname.startsWith('/api/users/')) {
       const userId = pathname.split('/')[3];
       return handleUser(userId, request, env);
     }
-    
+
     return new Response('Not Found', { status: 404 });
   },
 };
+```
+
+## Static Assets & Full-Stack Web Apps (Workers)
+
+Deploy static sites, SPAs, and full-stack web apps on Cloudflare Workers with [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/) — static files and server/API Worker code ship in a single deployment.
+
+- **Frameworks (Vite, Astro, React Router, SvelteKit, TanStack Start, Hono)**: run `cf init .` in the project directory, then `cf dev` and `cf deploy` (see [Workers framework guides](https://developers.cloudflare.com/workers/framework-guides/)).
+- **Next.js on Workers**: use [`vinext`](https://vinext.dev/) ([Next.js on Cloudflare Workers](https://developers.cloudflare.com/workers/framework-guides/web-apps/nextjs/)): run `cf init .` (Next.js 16+) or `npx vinext check` / `npx vinext init`, or `cf deploy ./out` for static exports.
+- **Static site generators & pre-built folders**: build first (e.g., `npm run build`), then deploy the output directory directly with `cf deploy ./dist` (or `./public`, `./site`).
+
+`cloudflare.config.ts` has no `assets.directory` field — static assets come from Vite's build (`@cloudflare/vite-plugin`), `cf init .`, or positional `cf deploy ./dist`. Optionally customize runtime asset routing under `worker.assets`:
+
+```typescript
+// cloudflare.config.ts (optional SPA + API customization)
+import { defineConfig } from 'cf/config';
+import * as entrypoint from './src/index.ts' with { type: 'cf-worker' };
+
+export default defineConfig({
+  worker: {
+    name: 'my-app',
+    entrypoint, // Omit for an assets-only Worker
+    compatibilityDate: '2026-11-27',
+    assets: {
+      // Use "single-page-application" for SPAs, or "404-page" for static sites with 404.html
+      notFoundHandling: 'single-page-application',
+      // Route API calls to the Worker before static assets
+      runWorkerFirst: ['/api/*'],
+    },
+  },
+});
 ```
 
 ## KV Storage
@@ -119,25 +186,25 @@ interface Env {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    
+
     // Set value
     await env.MY_KV.put('key', 'value', {
       expirationTtl: 3600, // 1 hour
       metadata: { created: Date.now() },
     });
-    
+
     // Get value
     const value = await env.MY_KV.get('key');
-    
+
     // Get with metadata
     const { value: data, metadata } = await env.MY_KV.getWithMetadata('key');
-    
+
     // List keys
     const list = await env.MY_KV.list({ prefix: 'user:' });
-    
+
     // Delete
     await env.MY_KV.delete('key');
-    
+
     return Response.json({ value });
   },
 };
@@ -145,13 +212,22 @@ export default {
 
 ## D1 Database (SQLite)
 
+```bash
+# Create a D1 database
+cf d1 create --name my-database
+
+# Apply SQL migrations from ./migrations locally or remotely
+cf d1 migrations apply <DATABASE_ID> --local
+cf d1 migrations apply <DATABASE_ID>
+
+# Run ad-hoc SQL (--local supports `cf d1 raw`; remote supports `cf d1 query` or `cf d1 raw`)
+cf d1 raw <DATABASE_ID> --sql "SELECT * FROM users" --local
+```
+
 ```typescript
 interface Env {
   DB: D1Database;
 }
-
-// Create tables (run once via wrangler d1 execute)
-// wrangler d1 execute my-database --file=./schema.sql
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -159,31 +235,32 @@ export default {
     const { results } = await env.DB.prepare(
       'SELECT * FROM users WHERE id = ?'
     ).bind(1).all();
-    
+
     // Insert
     const { meta } = await env.DB.prepare(
       'INSERT INTO users (name, email) VALUES (?, ?)'
     ).bind('Alice', 'alice@example.com').run();
-    
+
     // Batch operations
     const batch = await env.DB.batch([
       env.DB.prepare('INSERT INTO logs (action) VALUES (?)').bind('login'),
       env.DB.prepare('UPDATE users SET last_login = ? WHERE id = ?').bind(Date.now(), 1),
     ]);
-    
+
     // First result only
     const user = await env.DB.prepare(
       'SELECT * FROM users WHERE email = ?'
     ).bind('alice@example.com').first();
-    
+
     return Response.json({ results, insertId: meta.last_row_id });
   },
 };
 ```
 
 ### Schema Example
+
 ```sql
--- schema.sql
+-- migrations/0001_init.sql
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
@@ -211,7 +288,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const key = url.pathname.slice(1);
-    
+
     switch (request.method) {
       case 'PUT': {
         // Upload file
@@ -226,26 +303,26 @@ export default {
         });
         return new Response('Uploaded', { status: 201 });
       }
-      
+
       case 'GET': {
         // Download file
         const object = await env.BUCKET.get(key);
         if (!object) {
           return new Response('Not Found', { status: 404 });
         }
-        
+
         const headers = new Headers();
         object.writeHttpMetadata(headers);
         headers.set('etag', object.httpEtag);
-        
+
         return new Response(object.body, { headers });
       }
-      
+
       case 'DELETE': {
         await env.BUCKET.delete(key);
         return new Response('Deleted');
       }
-      
+
       default:
         return new Response('Method Not Allowed', { status: 405 });
     }
@@ -276,7 +353,7 @@ interface Env {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const { prompt } = await request.json();
-    
+
     // Text generation (Llama, Mistral, etc.)
     const response = await env.AI.run('@cf/meta/llama-3-8b-instruct', {
       messages: [
@@ -285,7 +362,7 @@ export default {
       ],
       max_tokens: 1024,
     });
-    
+
     return Response.json(response);
   },
 };
@@ -296,7 +373,7 @@ async function generateImage(env: Env, prompt: string) {
     prompt,
     num_steps: 20,
   });
-  
+
   return new Response(response, {
     headers: { 'content-type': 'image/png' },
   });
@@ -333,16 +410,16 @@ async function transcribe(env: Env, audioData: ArrayBuffer) {
 // Durable Object class
 export class Counter {
   state: DurableObjectState;
-  
+
   constructor(state: DurableObjectState) {
     this.state = state;
   }
-  
+
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    
+
     let value = (await this.state.storage.get<number>('count')) || 0;
-    
+
     switch (url.pathname) {
       case '/increment':
         value++;
@@ -353,7 +430,7 @@ export class Counter {
         await this.state.storage.put('count', value);
         break;
     }
-    
+
     return Response.json({ count: value });
   }
 }
@@ -368,68 +445,16 @@ export default {
     // Get unique ID for this counter (e.g., per user)
     const counterId = env.COUNTER.idFromName('global-counter');
     const counter = env.COUNTER.get(counterId);
-    
+
     // Forward request to Durable Object
     return counter.fetch(request);
   },
 };
 ```
 
-## Cloudflare Pages
-
-### pages.toml (Functions Config)
-```toml
-[build]
-command = "npm run build"
-output_directory = "dist"
-
-[[redirects]]
-from = "/old-page"
-to = "/new-page"
-status = 301
-
-[[headers]]
-for = "/api/*"
-[headers.values]
-Access-Control-Allow-Origin = "*"
-```
-
-### Pages Functions
-```typescript
-// functions/api/hello.ts
-export const onRequestGet: PagesFunction = async (context) => {
-  return Response.json({ message: 'Hello!' });
-};
-
-export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const body = await context.request.json();
-  
-  // Access bindings
-  await context.env.KV.put('key', JSON.stringify(body));
-  
-  return Response.json({ success: true });
-};
-
-// functions/api/users/[id].ts
-export const onRequestGet: PagesFunction = async (context) => {
-  const userId = context.params.id;
-  return Response.json({ userId });
-};
-
-// Middleware: functions/_middleware.ts
-export const onRequest: PagesFunction = async (context) => {
-  // Auth check
-  const auth = context.request.headers.get('Authorization');
-  if (!auth) {
-    return new Response('Unauthorized', { status: 401 });
-  }
-  
-  // Continue to next handler
-  return context.next();
-};
-```
-
 ## Queues
+
+Configure producer bindings with `bindings.queue({ name: 'my-queue' })` and consumers with `triggers.queue({ name: 'my-queue', maxBatchSize: 10 })` in `cloudflare.config.ts`.
 
 ```typescript
 // Producer
@@ -445,13 +470,13 @@ export default {
       to: 'user@example.com',
       subject: 'Welcome!',
     });
-    
+
     // Batch send
     await env.MY_QUEUE.sendBatch([
       { body: { task: 'process', id: 1 } },
       { body: { task: 'process', id: 2 } },
     ]);
-    
+
     return Response.json({ queued: true });
   },
 };
@@ -473,10 +498,22 @@ export default {
 
 ## Cron Triggers
 
-```toml
-# wrangler.toml
-[triggers]
-crons = ["0 0 * * *", "*/15 * * * *"]  # Daily at midnight, every 15 min
+```typescript
+// cloudflare.config.ts
+import { defineConfig, triggers } from 'cf/config';
+import * as entrypoint from './src/index.ts' with { type: 'cf-worker' };
+
+export default defineConfig({
+  worker: {
+    name: 'my-worker',
+    entrypoint,
+    compatibilityDate: '2026-11-27',
+    triggers: [
+      triggers.scheduled({ schedule: '0 0 * * *' }),    // Daily at midnight
+      triggers.scheduled({ schedule: '*/15 * * * *' }), // Every 15 min
+    ],
+  },
+});
 ```
 
 ```typescript
@@ -500,31 +537,106 @@ export default {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const upgradeHeader = request.headers.get('Upgrade');
-    
+
     if (upgradeHeader === 'websocket') {
       const [client, server] = Object.values(new WebSocketPair());
-      
+
       server.accept();
       server.addEventListener('message', (event) => {
         server.send(`Echo: ${event.data}`);
       });
-      
+
       return new Response(null, {
         status: 101,
         webSocket: client,
       });
     }
-    
+
     return new Response('Expected WebSocket', { status: 400 });
   },
 };
 ```
 
+## CI / GitHub Actions
+
+Commit `cloudflare.config.ts` (generated by `cf init .`), set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as CI secrets, and build once before deploying (see [Use `cf` in CI](https://developers.cloudflare.com/cf/ci/)):
+
+```yaml
+# .github/workflows/deploy.yml
+- run: npm ci
+- run: npx cf build
+- run: npx cf deploy --prebuilt --mode production --dry-run
+- if: github.event_name == 'push'
+  run: npx cf deploy --prebuilt --mode production
+  env:
+    CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+```
+
+For pre-built static sites without `cloudflare.config.ts`, run `npx cf deploy ./dist` with the same environment variables.
+
+## Cloudflare Pages
+
+For existing Cloudflare Pages projects, place `_redirects` and `_headers` files in your static output directory (e.g., `dist/` or `public/`):
+
+### `_redirects` and `_headers`
+
+```txt
+# dist/_redirects
+/old-page /new-page 301
+```
+
+```txt
+# dist/_headers
+/static/*
+  Access-Control-Allow-Origin: *
+```
+
+### Pages Functions
+
+```typescript
+// functions/api/hello.ts
+export const onRequestGet: PagesFunction = async (context) => {
+  return Response.json({ message: 'Hello!' });
+};
+
+export const onRequestPost: PagesFunction<Env> = async (context) => {
+  const body = await context.request.json();
+
+  // Access bindings
+  await context.env.KV.put('key', JSON.stringify(body));
+
+  return Response.json({ success: true });
+};
+
+// functions/api/users/[id].ts
+export const onRequestGet: PagesFunction = async (context) => {
+  const userId = context.params.id;
+  return Response.json({ userId });
+};
+
+// Middleware: functions/_middleware.ts
+export const onRequest: PagesFunction = async (context) => {
+  // Auth check
+  const auth = context.request.headers.get('Authorization');
+  if (!auth) {
+    return new Response('Unauthorized', { status: 401 });
+  }
+
+  // Continue to next handler
+  return context.next();
+};
+```
+
 ## Resources
 
+- **`cf` CLI Docs**: https://developers.cloudflare.com/cf/
+- **`cloudflare.config.ts` Reference**: https://developers.cloudflare.com/cf/projects/cloudflare-config/
 - **Workers Docs**: https://developers.cloudflare.com/workers/
+- **Workers Static Assets**: https://developers.cloudflare.com/workers/static-assets/
+- **Workers Builds (Git CI/CD)**: https://developers.cloudflare.com/workers/ci-cd/builds/
 - **D1 Docs**: https://developers.cloudflare.com/d1/
 - **R2 Docs**: https://developers.cloudflare.com/r2/
-- **Pages Docs**: https://developers.cloudflare.com/pages/
 - **AI Docs**: https://developers.cloudflare.com/workers-ai/
+- **Pages Docs**: https://developers.cloudflare.com/pages/
 - **Wrangler CLI**: https://developers.cloudflare.com/workers/wrangler/
