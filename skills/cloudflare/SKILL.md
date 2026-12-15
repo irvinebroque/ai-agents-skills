@@ -9,11 +9,11 @@ Build globally distributed applications, static sites, and APIs on Cloudflare's 
 
 ## Quick Start
 
-Start new projects and existing apps with the `cf` CLI (requires Node.js 22.18+; Bun is not supported):
+Start new projects and existing apps with the `cf` CLI (use the latest Node.js LTS patch release; Bun is not supported):
 
 ```bash
 # Install the cf CLI globally (also installs the `cloudflare` alias)
-npm install --global cf
+npm install --global cf@latest
 
 # Sign in (for unattended agents / CI, set CLOUDFLARE_API_TOKEN instead)
 cf auth login
@@ -30,12 +30,12 @@ cf deploy    # Build and deploy to Cloudflare
 In an existing app without a Cloudflare config file, run `cf init .` (or `cf deploy` directly) to automatically detect your framework or built static output directory, install dependencies, and generate [`cloudflare.config.ts`](https://developers.cloudflare.com/cf/projects/cloudflare-config/):
 
 ```bash
-# Auto-configure an existing project (Vite, Astro, SvelteKit, React Router, etc.)
+# Auto-configure an existing project (Vite, Astro 7+, SvelteKit, React Router, etc.)
 cf init .
 cf dev
 cf deploy
 
-# Or deploy any pre-built static output directory directly (no config file needed)
+# Alternative for an assets-only site without a Worker entrypoint
 cf deploy ./dist
 ```
 
@@ -44,7 +44,7 @@ Connect a Git repository with [Workers Builds](https://developers.cloudflare.com
 ### Agent & CLI Guidelines
 
 - **Discover commands instead of guessing**: run `cf cli search "<task>"` (local, returns JSON), inspect API payloads with `cf schema <command>`, check flags with `cf <command> --help`, and preview changes with `--dry-run`. Search docs via `cf docs search "<question>"`.
-- **Existing Wrangler projects**: if a repository already has `wrangler.jsonc`, `wrangler.json`, or `wrangler.toml` (and no `cloudflare.config.ts`), keep using Wrangler for `dev`/`build`/`deploy`, or migrate first with `cf migrate --dry-run` and `cf migrate`. Do not run `cf init .` or `cf deploy` directly in an unmigrated Wrangler project.
+- **Existing Wrangler projects**: if a repository already has `wrangler.jsonc`, `wrangler.json`, or `wrangler.toml` (and no `cloudflare.config.ts`), preview and apply the migration with `cf migrate --dry-run` and `cf migrate`. Do not run `cf init .` or `cf deploy` directly in an unmigrated Wrangler project.
 
 ## Workers
 
@@ -67,7 +67,7 @@ export default {
 
 ### `cloudflare.config.ts` Configuration
 
-`cf init` and `cf init .` generate `cloudflare.config.ts` for you. Customize it with typed builders from `cf/config` (requires `"type": "module"` in `package.json` and `npm install --save-dev cf`):
+`cf init` and `cf init .` generate `cloudflare.config.ts` for you. Customize it with typed builders from `cf/config` (set `"type": "module"` in `package.json` and run `npm install --save-dev cf@latest` if needed):
 
 ```typescript
 // cloudflare.config.ts
@@ -114,7 +114,7 @@ export default defineConfig({
 });
 ```
 
-TypeScript `Env` types are inferred from `cloudflare.config.ts` and written to `.cloudflare/types/index.d.ts` automatically during `cf dev` / `cf build` (or on demand with `cf workers types`). Include `".cloudflare/types"` in `tsconfig.json`'s `include` array so TypeScript picks up dot-prefixed generated types.
+TypeScript `Env` types are inferred from `cloudflare.config.ts` and written to `.cloudflare/types/index.d.ts` by the Cloudflare Vite plugin during `cf dev` / `cf build` (or on demand with `cf workers types`). Include `".cloudflare/types"` in `tsconfig.json`'s `include` array so TypeScript picks up dot-prefixed generated types.
 
 ### Request Routing
 
@@ -150,11 +150,11 @@ export default {
 
 Deploy static sites, SPAs, and full-stack web apps on Cloudflare Workers with [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/) — static files and server/API Worker code ship in a single deployment.
 
-- **Frameworks (Vite, Astro, React Router, SvelteKit, TanStack Start, Hono)**: run `cf init .` in the project directory, then `cf dev` and `cf deploy` (see [Workers framework guides](https://developers.cloudflare.com/workers/framework-guides/)).
-- **Next.js on Workers**: use [`vinext`](https://vinext.dev/) ([Next.js on Cloudflare Workers](https://developers.cloudflare.com/workers/framework-guides/web-apps/nextjs/)): run `cf init .` (Next.js 16+) or `npx vinext check` / `npx vinext init`, or `cf deploy ./out` for static exports.
+- **Frameworks (Vite, Astro 7+, React Router, SvelteKit, TanStack Start, Hono)**: run `cf init .` in the project directory, then `cf dev` and `cf deploy` (see [Workers framework guides](https://developers.cloudflare.com/workers/framework-guides/)).
+- **Next.js on Workers**: use [`vinext`](https://vinext.dev/) ([Next.js on Cloudflare Workers](https://developers.cloudflare.com/workers/framework-guides/web-apps/nextjs/)): run `npx vinext check`, then `npx vinext init` and choose Cloudflare Workers. For static exports, use `cf deploy ./out` instead.
 - **Static site generators & pre-built folders**: build first (e.g., `npm run build`), then deploy the output directory directly with `cf deploy ./dist` (or `./public`, `./site`).
 
-`cloudflare.config.ts` has no `assets.directory` field — static assets come from Vite's build (`@cloudflare/vite-plugin`), `cf init .`, or positional `cf deploy ./dist`. Optionally customize runtime asset routing under `worker.assets`:
+`cloudflare.config.ts` has no `assets.directory` field — static assets come from Vite's build (`@cloudflare/vite-plugin`), the generated `wrangler.config.ts` for static sites, or `cf deploy ./dist` for assets-only projects. Optionally customize runtime asset routing under `worker.assets`:
 
 ```typescript
 // cloudflare.config.ts (optional SPA + API customization)
@@ -216,12 +216,12 @@ export default {
 # Create a D1 database
 cf d1 create --name my-database
 
-# Apply SQL migrations from ./migrations locally or remotely
-cf d1 migrations apply <DATABASE_ID> --local
-cf d1 migrations apply <DATABASE_ID>
+# Set DATABASE_ID to the returned ID. Apply ./migrations locally, then remotely.
+cf d1 migrations apply "$DATABASE_ID" --local
+cf d1 migrations apply "$DATABASE_ID"
 
 # Run ad-hoc SQL (--local supports `cf d1 raw`; remote supports `cf d1 query` or `cf d1 raw`)
-cf d1 raw <DATABASE_ID> --sql "SELECT * FROM users" --local
+cf d1 raw "$DATABASE_ID" --sql "SELECT * FROM users" --local
 ```
 
 ```typescript
@@ -559,21 +559,21 @@ export default {
 
 ## CI / GitHub Actions
 
-Commit `cloudflare.config.ts` (generated by `cf init .`), set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as CI secrets, and build once before deploying (see [Use `cf` in CI](https://developers.cloudflare.com/cf/ci/)):
+Commit the generated configuration, `package.json`, and `package-lock.json`, set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as CI secrets, and build once before deploying (see [Use `cf` in CI](https://developers.cloudflare.com/cf/ci/)):
 
 ```yaml
-# .github/workflows/deploy.yml
+# Steps after checkout and Node.js setup in .github/workflows/deploy.yml
 - run: npm ci
 - run: npx cf build
-- run: npx cf deploy --prebuilt --mode production --dry-run
+- run: npx cf deploy --prebuilt --dry-run
 - if: github.event_name == 'push'
-  run: npx cf deploy --prebuilt --mode production
+  run: npx cf deploy --prebuilt
   env:
     CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 ```
 
-For pre-built static sites without `cloudflare.config.ts`, run `npx cf deploy ./dist` with the same environment variables.
+For standalone static sites without a project-local CLI, run `npx cf@latest deploy ./dist` with the same environment variables.
 
 ## Cloudflare Pages
 

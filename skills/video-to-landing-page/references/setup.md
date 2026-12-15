@@ -54,7 +54,7 @@ Any static host. Deploy the output folder directly to [Cloudflare Workers](https
 
 ```bash
 # Cloudflare Workers (no config file needed for static folders)
-npx cf deploy ./landing-<videoname>
+npx cf@latest deploy ./landing-demo  # Replace ./landing-demo with your output folder
 
 # Vercel CLI example
 npx vercel --prod ./landing-<videoname>

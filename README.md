@@ -245,7 +245,7 @@ python skills/video-to-landing-page/references/extract-frames.py demo.mp4 ./land
 ```
 
 Then customise `__HEADLINE__`, `__TAGLINE__`, `__CTA_TEXT__` in the generated `index.html`
-and deploy the folder to Cloudflare Workers (`cf deploy ./landing-demo`), Vercel, Netlify, or Cloudflare Pages.
+and deploy the folder to Cloudflare Workers (`npx cf@latest deploy ./landing-demo`), Vercel, Netlify, or Cloudflare Pages.
 
 ---
 
