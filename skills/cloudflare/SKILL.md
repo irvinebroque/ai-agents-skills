@@ -27,7 +27,7 @@ cf deploy    # Build and deploy to Cloudflare
 
 ### Existing Projects (Automatic Configuration)
 
-In an existing app without a Cloudflare config file, run `cf init .` (or `cf deploy` directly) to automatically detect your framework or built static output directory, install dependencies, and generate [`cloudflare.config.ts`](https://developers.cloudflare.com/cf/projects/cloudflare-config/):
+In an existing app without a Cloudflare config file, run `cf init .` (or `cf deploy` directly) to automatically detect a supported framework, install dependencies, and generate [`cloudflare.config.ts`](https://developers.cloudflare.com/cf/projects/cloudflare-config/):
 
 ```bash
 # Auto-configure an existing project (Vite, Astro 7+, SvelteKit, React Router, etc.)
@@ -35,7 +35,7 @@ cf init .
 cf dev
 cf deploy
 
-# Alternative for an assets-only site without a Worker entrypoint
+# Standalone static site: use the site's own build and local preview tools first
 cf deploy ./dist
 ```
 
@@ -152,9 +152,9 @@ Deploy static sites, SPAs, and full-stack web apps on Cloudflare Workers with [W
 
 - **Frameworks (Vite, Astro 7+, React Router, SvelteKit, TanStack Start, Hono)**: run `cf init .` in the project directory, then `cf dev` and `cf deploy` (see [Workers framework guides](https://developers.cloudflare.com/workers/framework-guides/)).
 - **Next.js on Workers**: use [`vinext`](https://vinext.dev/) ([Next.js on Cloudflare Workers](https://developers.cloudflare.com/workers/framework-guides/web-apps/nextjs/)): run `npx vinext check`, then `npx vinext init` and choose Cloudflare Workers. For static exports, use `cf deploy ./out` instead.
-- **Static site generators & pre-built folders**: build first (e.g., `npm run build`), then deploy the output directory directly with `cf deploy ./dist` (or `./public`, `./site`).
+- **Static site generators & pre-built folders**: build first (e.g., `npm run build`), then deploy the output directory with `cf deploy ./dist` or `cf previews deploy ./dist` for a Preview. Pass the directory even after `cf init .`.
 
-`cloudflare.config.ts` has no `assets.directory` field — static assets come from Vite's build (`@cloudflare/vite-plugin`), the generated `wrangler.config.ts` for static sites, or `cf deploy ./dist` for assets-only projects. Optionally customize runtime asset routing under `worker.assets`:
+`cloudflare.config.ts` has no `assets.directory` field — static assets come from Vite's build (`@cloudflare/vite-plugin`) or `cf deploy ./dist` for assets-only projects. Optionally customize runtime asset routing under `worker.assets`:
 
 ```typescript
 // cloudflare.config.ts (optional SPA + API customization)
